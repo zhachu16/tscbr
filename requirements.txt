@@ -1,0 +1,12 @@
+# Run time. Exact versions, so every build of a release is the same.
+faster-whisper==1.2.1
+onnx-asr==0.12.0
+tkinterdnd2==0.7.0
+
+# Their dependencies that carry native code.
+av==19.0.2
+ctranslate2==4.9.2
+numpy==2.5.5
+onnxruntime==1.32.0
+tokenizers==0.23.3
+huggingface-hub==2.6.0
