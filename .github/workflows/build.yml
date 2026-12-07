@@ -11,9 +11,11 @@ on:
 permissions:
   contents: write
 
+# One build at a time per branch or tag; a newer push waits for the running build
+# instead of cutting it off.
 concurrency:
   group: build-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   windows:

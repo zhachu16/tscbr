@@ -364,8 +364,9 @@ def run_job(
                     start = pos + max(0, int(seg_start * SAMPLE_RATE))
                     end = min(pos + int(seg_end * SAMPLE_RATE), total)
                     if not last and end > pos + count - margin and start > pos:
-                        # Speech may be cut by the block boundary: redo it from its start.
-                        next_pos = max(start, state["pos"])
+                        # Speech may be cut by the block boundary: redo it in the next block,
+                        # which starts where the last finished segment ended.
+                        next_pos = state["pos"] if state["pos"] > pos else start
                         break
                     commit(start, end, text)
                     if max_seconds is not None and state["pos"] >= max_seconds * SAMPLE_RATE:

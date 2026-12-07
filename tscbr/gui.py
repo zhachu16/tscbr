@@ -21,7 +21,27 @@ MEDIA_TYPES = (
     "*.mp4 *.mkv *.mov *.avi *.webm *.m4v *.wmv *.flv *.ts *.mts *.mpg *.mpeg *.3gp "
     "*.mp3 *.wav *.m4a *.aac *.flac *.ogg *.oga *.opus *.wma *.aiff *.aif *.amr"
 )
-LANGUAGES = ("auto", "en", "zh", "es", "fr", "de", "it", "pt", "ru", "ja", "ko", "ar", "hi", "nl", "pl", "tr", "uk", "vi", "id", "sv")
+AUTO = "Auto-detect"
+# Every language the Whisper models were trained on, by ISO code.
+LANGUAGES = {
+    "af": "Afrikaans", "am": "Amharic", "ar": "Arabic", "as": "Assamese", "az": "Azerbaijani", "ba": "Bashkir",
+    "be": "Belarusian", "bg": "Bulgarian", "bn": "Bengali", "bo": "Tibetan", "br": "Breton", "bs": "Bosnian",
+    "ca": "Catalan", "cs": "Czech", "cy": "Welsh", "da": "Danish", "de": "German", "el": "Greek", "en": "English",
+    "es": "Spanish", "et": "Estonian", "eu": "Basque", "fa": "Persian", "fi": "Finnish", "fo": "Faroese",
+    "fr": "French", "gl": "Galician", "gu": "Gujarati", "ha": "Hausa", "haw": "Hawaiian", "he": "Hebrew",
+    "hi": "Hindi", "hr": "Croatian", "ht": "Haitian Creole", "hu": "Hungarian", "hy": "Armenian", "id": "Indonesian",
+    "is": "Icelandic", "it": "Italian", "ja": "Japanese", "jw": "Javanese", "ka": "Georgian", "kk": "Kazakh",
+    "km": "Khmer", "kn": "Kannada", "ko": "Korean", "la": "Latin", "lb": "Luxembourgish", "ln": "Lingala",
+    "lo": "Lao", "lt": "Lithuanian", "lv": "Latvian", "mg": "Malagasy", "mi": "Maori", "mk": "Macedonian",
+    "ml": "Malayalam", "mn": "Mongolian", "mr": "Marathi", "ms": "Malay", "mt": "Maltese", "my": "Burmese",
+    "ne": "Nepali", "nl": "Dutch", "nn": "Norwegian Nynorsk", "no": "Norwegian", "oc": "Occitan", "pa": "Punjabi",
+    "pl": "Polish", "ps": "Pashto", "pt": "Portuguese", "ro": "Romanian", "ru": "Russian", "sa": "Sanskrit",
+    "sd": "Sindhi", "si": "Sinhala", "sk": "Slovak", "sl": "Slovenian", "sn": "Shona", "so": "Somali",
+    "sq": "Albanian", "sr": "Serbian", "su": "Sundanese", "sv": "Swedish", "sw": "Swahili", "ta": "Tamil",
+    "te": "Telugu", "tg": "Tajik", "th": "Thai", "tk": "Turkmen", "tl": "Tagalog", "tr": "Turkish", "tt": "Tatar",
+    "uk": "Ukrainian", "ur": "Urdu", "uz": "Uzbek", "vi": "Vietnamese", "yi": "Yiddish", "yo": "Yoruba",
+    "zh": "Chinese",
+}
 
 
 def _settings_path() -> str:
@@ -103,14 +123,19 @@ class App:
         ttk.Label(outer, text="Language").grid(row=3, column=0, sticky="w", **gap)
         options = ttk.Frame(outer)
         options.grid(row=3, column=1, columnspan=2, sticky="ew", padx=(px(8), 0), **gap)
-        self.language_var = tk.StringVar(value=str(settings.get("language") or "auto"))
-        self.language_box = ttk.Combobox(options, textvariable=self.language_var, values=LANGUAGES, width=7)
+        names = sorted(LANGUAGES.items(), key=lambda item: item[1])
+        self.language_codes = [None] + [code for code, name in names]
+        self.language_box = ttk.Combobox(
+            options, state="readonly", width=19, values=[AUTO] + [f"{name} ({code})" for code, name in names]
+        )
+        saved = settings.get("language")
+        self.language_box.current(self.language_codes.index(saved) if saved in LANGUAGES else 0)
         self.language_box.pack(side="left")
         self.timestamps_var = tk.BooleanVar(value=bool(settings.get("timestamps")))
         self.timestamps_box = ttk.Checkbutton(options, text="Timestamps", variable=self.timestamps_var, command=self._refresh)
         self.timestamps_box.pack(side="left", padx=(px(18), 0))
         self.keep_audio_var = tk.BooleanVar(value=bool(settings.get("keep_audio")))
-        self.keep_audio_box = ttk.Checkbutton(options, text="Keep extracted audio (.wav)", variable=self.keep_audio_var)
+        self.keep_audio_box = ttk.Checkbutton(options, text="Keep extracted audio", variable=self.keep_audio_var)
         self.keep_audio_box.pack(side="left", padx=(px(18), 0))
 
         self.bar = ttk.Progressbar(outer, maximum=1000)
@@ -219,16 +244,19 @@ class App:
     def _job(self) -> Optional[core.Job]:
         if not self.input or not os.path.isfile(self.input):
             return None
-        language = self.language_var.get().strip().lower()
         return core.Job(
             input=self.input, output=self._output_path(), model=self._model().key,
-            language=None if language in ("", "auto") else language,
+            language=self._language() if self._model().engine == "whisper" else None,
             timestamps=self.timestamps_var.get(), keep_audio=self.keep_audio_var.get(),
         )
 
+    def _language(self) -> Optional[str]:
+        return self.language_codes[max(self.language_box.current(), 0)]
+
     def _model_changed(self) -> None:
+        # The backup engine detects the language itself.
         whisper = self._model().engine == "whisper"
-        self.language_box.config(state="normal" if whisper else "disabled")
+        self.language_box.config(state="readonly" if whisper else "disabled")
         self._refresh()
 
     def _refresh(self) -> None:
@@ -348,7 +376,7 @@ class App:
         self.worker = None
         self.root.title(TITLE)
         for widget in self.locked:
-            widget.config(state="readonly" if widget is self.model_box else "normal")
+            widget.config(state="readonly" if isinstance(widget, ttk.Combobox) else "normal")
         self.start_button.config(state="normal")
         self._model_changed()  # restores the language box and the Start/Resume buttons
         if kind == "done":
@@ -360,12 +388,12 @@ class App:
             self.status_var.set(note)
             self.open_button.config(state="normal")
         elif kind == "stopped":
-            if self.bar["mode"] == "indeterminate":
+            if self._bar_mode == "indeterminate":
                 self._show_bar(0)
             if not self.status_var.get().startswith("Unfinished"):
                 self.status_var.set("Stopped.")
         else:
-            if self.bar["mode"] == "indeterminate":
+            if self._bar_mode == "indeterminate":
                 self._show_bar(0)
             saved = self.status_var.get().startswith("Unfinished")
             self.status_var.set("Stopped by an error." + ("  Progress so far is saved; Resume continues it." if saved else ""))
@@ -385,7 +413,7 @@ class App:
             with open(_settings_path(), "w", encoding="utf-8") as f:
                 json.dump({
                     "model": self._model().key,
-                    "language": self.language_var.get().strip().lower() or "auto",
+                    "language": self._language(),
                     "timestamps": self.timestamps_var.get(),
                     "keep_audio": self.keep_audio_var.get(),
                 }, f)
@@ -414,6 +442,11 @@ def create(initial_file: Optional[str] = None) -> App:
         except Exception:
             pass
     root = tk.Tk()
+    if os.name == "nt":
+        try:
+            root.iconbitmap(default=os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets", "tscbr.ico"))
+        except tk.TclError:
+            pass
     dnd = True
     try:
         from tkinterdnd2 import TkinterDnD
