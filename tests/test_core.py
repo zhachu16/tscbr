@@ -40,7 +40,7 @@ class FakeEngine:
     def load(self, report, cancel):
         self.loaded = True
 
-    def transcribe(self, audio, language, prompt):
+    def transcribe(self, audio, language):
         self.calls += 1
         level = np.round(audio * 1000).astype(int)
         edges = np.flatnonzero(np.diff(level)) + 1
@@ -164,7 +164,7 @@ def test_extracts_audio_from_video_and_keeps_it(tmp_path, monkeypatch):
     make_video(str(tmp_path / "tone.wav"), str(video))
 
     class Whole(FakeEngine):
-        def transcribe(self, audio, language, prompt):
+        def transcribe(self, audio, language):
             yield 0.0, len(audio) / SR, f"{len(audio) / SR:.1f}s rms={np.sqrt(np.mean(audio ** 2)):.2f}"
 
     out = tmp_path / "out" / "output.txt"
@@ -206,3 +206,40 @@ def test_file_without_audio_is_reported(tmp_path, monkeypatch):
     notes.write_text("not media")
     with pytest.raises(core.TranscribeError):
         core.run_job(core.Job(str(notes), str(tmp_path / "o.txt"), "fake"), FakeEngine())
+
+
+def test_segment_running_past_the_block_end_skips_no_audio(recording, tmp_path):
+    src, words = recording
+    out = tmp_path / "output.txt"
+    starts = []
+
+    class Overrun(FakeEngine):  # like a model that pads its last segment beyond the audio it was given
+        def transcribe(self, audio, language):
+            starts.append(len(audio))
+            yield 0.0, len(audio) / SR + 5, "x"
+
+    core.run_job(core.Job(str(src), str(out), "fake", timestamps=True), Overrun())
+    assert starts == [20 * SR] * 5  # five back-to-back 20 s blocks, none skipped or shortened
+    assert read(out).splitlines()[1] == "[00:00:20 - 00:00:40] x"
+
+
+def test_detected_language_is_kept_for_the_rest_of_the_file_and_across_resume(recording, tmp_path):
+    src, words = recording
+    out = tmp_path / "output.txt"
+    asked = []
+
+    class Detecting(FakeEngine):
+        def transcribe(self, audio, language):
+            asked.append(language)
+            self.detected_language = None if language else "it"
+            yield from super().transcribe(audio, language)
+
+    job = core.Job(str(src), str(out), "fake")
+    with pytest.raises(core.Cancelled):
+        core.run_job(job, Detecting(), max_seconds=5)
+    assert core.load_state(job)["language"] == "it"
+    core.run_job(job, Detecting())
+    assert asked[0] is None and set(asked[1:]) == {"it"}
+    asked.clear()
+    core.run_job(core.Job(str(src), str(out), "fake", language="de"), Detecting(), resume=False)
+    assert set(asked) == {"de"}  # an explicit choice always wins

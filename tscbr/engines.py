@@ -257,13 +257,13 @@ class WhisperEngine:
 
         self._whisper = WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=_threads(), local_files_only=True)
 
-    def transcribe(self, audio: np.ndarray, language: Optional[str], prompt: Optional[str]) -> Iterator[tuple[float, float, str]]:
+    def transcribe(self, audio: np.ndarray, language: Optional[str]) -> Iterator[tuple[float, float, str]]:
         from faster_whisper.vad import VadOptions, get_speech_timestamps
 
         self.detected_language = None
         if not get_speech_timestamps(audio, VadOptions()):
             return  # nothing but silence or noise in this block
-        segments, info = self._whisper.transcribe(audio, language=language, initial_prompt=prompt, vad_filter=True)
+        segments, info = self._whisper.transcribe(audio, language=language, vad_filter=True)
         # Only trust auto-detection when it had real speech to listen to.
         if not language and info.duration_after_vad >= 5 and info.language_probability >= 0.5:
             self.detected_language = info.language
@@ -290,10 +290,12 @@ class ParakeetEngine:
         providers = ["CPUExecutionProvider"]
         asr = onnx_asr.load_model("nemo-parakeet-tdt-0.6b-v3", path, quantization="int8", providers=providers)
         vad = onnx_asr.load_vad("silero", vad_path, providers=providers)
-        self._recognizer = asr.with_vad(vad, batch_size=4)
+        # Cut at pauses of 0.4 s or more: short enough to follow sentences, long enough
+        # not to split at every comma (each piece is punctuated as if it were a sentence).
+        self._recognizer = asr.with_vad(vad, batch_size=4, min_silence_duration_ms=400)
 
-    def transcribe(self, audio: np.ndarray, language: Optional[str], prompt: Optional[str]) -> Iterator[tuple[float, float, str]]:
-        # Parakeet v3 detects the language itself; `language` and `prompt` do not apply.
+    def transcribe(self, audio: np.ndarray, language: Optional[str]) -> Iterator[tuple[float, float, str]]:
+        # Parakeet v3 detects the language itself; `language` does not apply.
         for segment in self._recognizer.recognize(audio, sample_rate=SAMPLE_RATE):
             yield segment.start, segment.end, segment.text
 

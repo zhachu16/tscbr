@@ -82,16 +82,24 @@ jobs:
       - name: End-to-end test of the single-file build (real models, stop and resume, backup engine)
         run: python tests\e2e.py dist\tscbr.exe "$env:RUNNER_TEMP\speech.mp4" "$env:RUNNER_TEMP\e2e"
 
-      - name: Screenshot
+      - name: Screenshot of the window (also printed to the log as base64)
         continue-on-error: true
         run: |
-          $p = Start-Process dist\tscbr\tscbr.exe -ArgumentList '--selftest', '--hold', '10', "`"$env:RUNNER_TEMP\speech.mp4`"" -PassThru
+          $p = Start-Process dist\tscbr\tscbr.exe -ArgumentList '--selftest', '--hold', '12', "`"$env:RUNNER_TEMP\speech.mp4`"" -PassThru
           Start-Sleep -Seconds 6
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $screen = [System.Windows.Forms.SystemInformation]::VirtualScreen
-          $bitmap = New-Object System.Drawing.Bitmap $screen.Width, $screen.Height
-          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($screen.Left, $screen.Top, 0, 0, $bitmap.Size)
+          Add-Type 'using System; using System.Runtime.InteropServices; public class Win { [StructLayout(LayoutKind.Sequential)] public struct Rect { public int L, T, R, B; } [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Rect r); [DllImport("user32.dll")] public static extern bool SetProcessDPIAware(); }'
+          [Win]::SetProcessDPIAware() | Out-Null
+          $p.Refresh()
+          $r = New-Object Win+Rect
+          [Win]::GetWindowRect($p.MainWindowHandle, [ref]$r) | Out-Null
+          "window at $($r.L),$($r.T) size $($r.R - $r.L)x$($r.B - $r.T)"
+          $bitmap = New-Object System.Drawing.Bitmap ($r.R - $r.L), ($r.B - $r.T)
+          [System.Drawing.Graphics]::FromImage($bitmap).CopyFromScreen($r.L, $r.T, 0, 0, $bitmap.Size)
           $bitmap.Save("$env:RUNNER_TEMP\e2e\screenshot.png")
+          "SCREENSHOT-BEGIN"
+          [Convert]::ToBase64String([IO.File]::ReadAllBytes("$env:RUNNER_TEMP\e2e\screenshot.png"), 'InsertLineBreaks')
+          "SCREENSHOT-END"
           $p.WaitForExit()
 
       - uses: actions/upload-artifact@v4

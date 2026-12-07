@@ -46,9 +46,7 @@ class Engine(Protocol):
 
     def load(self, report: Reporter, cancel: threading.Event) -> None: ...
 
-    def transcribe(
-        self, audio: np.ndarray, language: Optional[str], prompt: Optional[str]
-    ) -> Iterator[tuple[float, float, str]]: ...
+    def transcribe(self, audio: np.ndarray, language: Optional[str]) -> Iterator[tuple[float, float, str]]: ...
 
 
 @dataclass
@@ -318,7 +316,6 @@ def run_job(
                 "out_bytes": 0,
                 "index": 0,
                 "language": None,
-                "tail": "",
             }
         state["model"] = job.model
         _save_state(job.output, state)
@@ -345,7 +342,6 @@ def run_job(
                 out.flush()
                 os.fsync(out.fileno())
                 state["out_bytes"] = out.tell()
-                state["tail"] = (state["tail"] + " " + text)[-200:].strip()
             state["pos"] = max(state["pos"], end)
             _save_state(job.output, state)
             progress()
@@ -360,9 +356,11 @@ def run_job(
                 audio = _read_block(wav, pos, count)
                 language = job.language or state["language"]
                 next_pos = None
-                for seg_start, seg_end, text in engine.transcribe(audio, language, state["tail"] or None):
+                for seg_start, seg_end, text in engine.transcribe(audio, language):
+                    if not language and engine.detected_language:
+                        state["language"] = engine.detected_language  # detect once, then keep it
                     start = pos + max(0, int(seg_start * SAMPLE_RATE))
-                    end = min(pos + int(seg_end * SAMPLE_RATE), total)
+                    end = min(pos + int(seg_end * SAMPLE_RATE), pos + count)
                     if not last and end > pos + count - margin and start > pos:
                         # Speech may be cut by the block boundary: redo it in the next block,
                         # which starts where the last finished segment ended.
@@ -377,8 +375,6 @@ def run_job(
                     next_pos = total if last else max(state["pos"], pos + count - margin)
                 if next_pos <= pos:  # never loop on the same audio
                     next_pos = pos + count
-                if not language and engine.detected_language:
-                    state["language"] = engine.detected_language
                 pos = state["pos"] = next_pos
                 _save_state(job.output, state)
                 progress()
