@@ -90,7 +90,7 @@ pyinstaller --noconfirm tscbr.spec
 
 The last command writes the folder version to `dist\tscbr`. Set `TSCBR_ONEFILE=1` first to get the single `dist\tscbr.exe`.
 
-Every push is built and tested on Windows by GitHub Actions (`.github/workflows/build.yml`): unit tests, then the packaged program transcribes a spoken sample with both engines, including an interrupted and resumed run. Pushing a tag such as `v1.0.1` (matching `tscbr/__init__.py`) publishes a release.
+Every push is built and tested on Windows by GitHub Actions (`.github/workflows/build.yml`): unit tests, then the packaged program transcribes a spoken sample with both engines, including an interrupted and resumed run. To publish a release, open **Actions**, choose **build**, press **Run workflow** and tick **Publish as a GitHub release**: once the tests pass, the two download files are published under the version number in `tscbr/__init__.py`. Pushing a tag such as `v1.0.1` (matching that version) does the same.
 
 ## Third-party software
 
