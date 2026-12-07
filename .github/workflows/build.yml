@@ -54,9 +54,12 @@ jobs:
       - name: Build folder version and single-file version
         run: |
           pyinstaller --noconfirm tscbr.spec
+          if ($LASTEXITCODE) { throw 'building the folder version failed' }
           $env:TSCBR_ONEFILE = '1'
           pyinstaller --noconfirm tscbr.spec
+          if ($LASTEXITCODE) { throw 'building the single-file version failed' }
           7z a -tzip -mx=7 dist\tscbr-win64-folder.zip .\dist\tscbr | Select-Object -Last 2
+          if ($LASTEXITCODE) { throw 'zipping the folder version failed' }
           Get-ChildItem dist | ForEach-Object { '{0,8:N1} MB  {1}' -f ($_.Length / 1MB), $_.Name }
           '{0,8:N1} MB  dist\tscbr (unpacked folder)' -f ((Get-ChildItem dist\tscbr -Recurse | Measure-Object Length -Sum).Sum / 1MB)
 
@@ -135,4 +138,12 @@ jobs:
             $notes += "`n"
           }
           Set-Content "$env:RUNNER_TEMP\notes.md" $notes -Encoding utf8
-          gh release create $tag dist\tscbr.exe dist\tscbr-win64-folder.zip --title "tscbr $tag" --notes-file "$env:RUNNER_TEMP\notes.md" --verify-tag
+          gh release view $tag *> $null
+          if ($LASTEXITCODE -eq 0) {
+            # Re-run for a tag that already has a release: refresh its files and notes.
+            gh release upload $tag dist\tscbr.exe dist\tscbr-win64-folder.zip --clobber
+            if ($LASTEXITCODE) { throw 'uploading the release files failed' }
+            gh release edit $tag --notes-file "$env:RUNNER_TEMP\notes.md"
+          } else {
+            gh release create $tag dist\tscbr.exe dist\tscbr-win64-folder.zip --title "tscbr $tag" --notes-file "$env:RUNNER_TEMP\notes.md" --verify-tag
+          }
