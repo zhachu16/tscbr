@@ -42,6 +42,9 @@ jobs:
       - name: Unit tests
         run: python -m pytest tests -q
 
+      - name: Check that every model in the list can be downloaded
+        run: python tests\check_models.py
+
       - name: Check that the tag matches the program version
         if: startsWith(github.ref, 'refs/tags/v')
         run: |
