@@ -2,6 +2,8 @@
 
 A small Windows program that turns a video or audio file into text, entirely on your own computer. Nothing is uploaded.
 
+![The tscbr window](docs/screenshot.png)
+
 ## Download
 
 Get it from the [latest release](https://github.com/zhachu16/tscbr/releases/latest). Two forms of the same program:
@@ -37,7 +39,7 @@ Almost any format works: mp4, mkv, mov, avi, webm, mp3, wav, m4a, flac, ogg and 
 
 There are two independent engines, so one can stand in for the other:
 
-- **Whisper** (OpenAI's model, run by [faster-whisper](https://github.com/SYSTRAN/faster-whisper)). About 99 languages. Leave **Language** on `auto`, or set a code such as `en`, `it` or `zh` if detection guesses wrong.
+- **Whisper** (OpenAI's model, run by [faster-whisper](https://github.com/SYSTRAN/faster-whisper)). About 99 languages. Leave **Language** on **Auto-detect**, or pick the language from the list if detection guesses wrong.
 - **Parakeet TDT 0.6B v3** (NVIDIA's model, run by [onnx-asr](https://github.com/istupakov/onnx-asr)). Fast and accurate, but only for these 25 languages: Bulgarian, Croatian, Czech, Danish, Dutch, English, Estonian, Finnish, French, German, Greek, Hungarian, Italian, Latvian, Lithuanian, Maltese, Polish, Portuguese, Romanian, Russian, Slovak, Slovenian, Spanish, Swedish and Ukrainian. It detects the language itself.
 
 Everything runs on the processor; no graphics card is used.
