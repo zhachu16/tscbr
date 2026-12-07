@@ -1,0 +1,28 @@
+name: build
+on:
+  push:
+    branches: ['**']
+    tags: ['v*']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          architecture: x64
+      - name: Probe runner
+        shell: pwsh
+        run: |
+          python -c "import tkinter, sys; print(sys.version); print('tk', tkinter.TkVersion)"
+          Add-Type -AssemblyName System.Speech
+          $s = New-Object System.Speech.Synthesis.SpeechSynthesizer
+          $s.GetInstalledVoices() | ForEach-Object { $_.VoiceInfo.Name }
+          $s.SetOutputToWaveFile("$PWD\probe.wav")
+          $s.Speak("The quick brown fox jumps over the lazy dog.")
+          $s.Dispose()
+          (Get-Item probe.wav).Length
